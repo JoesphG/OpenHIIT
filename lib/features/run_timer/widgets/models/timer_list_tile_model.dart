@@ -22,7 +22,14 @@ class TimerListTileModel<E> {
   bool betweenSets;
 
   String intervalString() {
-    if (["Rest", "Warmup", "Cooldown", "Get Ready", "Break"].contains(action)) {
+    if ([
+      "Rest",
+      "Warmup",
+      "Cooldown",
+      "Get Ready",
+      "Break",
+      "Rest between sets"
+    ].contains(action)) {
       return "";
     }
     return "$interval of $total";

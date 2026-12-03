@@ -48,7 +48,7 @@ List<TimerListTileModel> listItems(
 
     listItems.add(
       TimerListTileModel(
-        action: interval.name,
+        action: isBetweenSets ? "Rest between sets" : interval.name,
         showMinutes: timer.showMinutes,
         interval: isActive ? workIntervalIndex : 0,
         total: timer.activeIntervals,

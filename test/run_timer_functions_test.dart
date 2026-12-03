@@ -25,8 +25,8 @@ void main() {
 
       expect(items.map((i) => i.action).toList(), [
         "Get Ready", //
-        "Work", "Rest", "Work", "Break", //
-        "Work", "Rest", "Work", "Break", //
+        "Work", "Rest", "Work", "Rest between sets", //
+        "Work", "Rest", "Work", "Rest between sets", //
         "Work", "Rest", "Work",
       ]);
       expect(items.map((i) => i.set).toList(),
@@ -41,12 +41,11 @@ void main() {
       expect(items[1].nextSetString(), isEmpty);
     });
 
-    test('should mark a plain rest between sets as leading into the next set',
-        () {
+    test('should label a plain rest between sets as rest between sets', () {
       final timer = buildTimer(restarts: 1, breakTime: 0);
       final items = listItems(timer, generateIntervalsFromTimer(timer));
 
-      expect(items[4].action, "Rest");
+      expect(items[4].action, "Rest between sets");
       expect(items[4].betweenSets, isTrue);
       expect(items[4].nextSetString(), "Next: Set 2 of 2");
       expect(items[2].betweenSets, isFalse);
