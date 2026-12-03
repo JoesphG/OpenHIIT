@@ -20,7 +20,8 @@ concurrency:
 jobs:
   watch:
     name: Test, build and screenshot the watch app
-    runs-on: macos-26
+    # macos-26 often has no capacity for a second job at once.
+    runs-on: macos-15
     timeout-minutes: 45
 
     steps:
