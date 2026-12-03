@@ -20,8 +20,7 @@ concurrency:
 jobs:
   watch:
     name: Test, build and screenshot the watch app
-    # macos-26 often has no capacity for a second job at once.
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
 
     steps:
@@ -100,6 +99,10 @@ jobs:
 
   ios:
     name: Build the iPhone app with the watch bridge
+    # One macOS job at a time: a second one in parallel is never given a
+    # runner on this account.
+    needs: watch
+    if: ${{ !cancelled() }}
     runs-on: macos-26
     timeout-minutes: 45
 
