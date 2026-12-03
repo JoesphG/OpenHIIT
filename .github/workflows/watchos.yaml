@@ -20,7 +20,8 @@ concurrency:
 jobs:
   watch:
     name: Test, build and screenshot the watch app
-    runs-on: macos-26
+    # Intel: the arm64 macOS runners often have no capacity.
+    runs-on: macos-15-intel
     timeout-minutes: 45
 
     steps:
