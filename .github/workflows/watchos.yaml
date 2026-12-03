@@ -1,0 +1,118 @@
+name: Apple Watch
+
+on:
+  push:
+    paths:
+      - 'watchos/**'
+      - 'ios/Runner/AppDelegate.swift'
+      - '.github/workflows/watchos.yaml'
+  pull_request:
+    paths:
+      - 'watchos/**'
+      - 'ios/Runner/AppDelegate.swift'
+      - '.github/workflows/watchos.yaml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  watch:
+    name: Test, build and screenshot the watch app
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Unit tests (OpenHIITWatchCore)
+        run: swift test --package-path watchos/OpenHIITWatchCore
+
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec watchos/project.yml
+
+      - name: Pick a watch simulator
+        id: sim
+        run: |
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          watches = [
+              d for runtime, ds in sorted(devices.items(), reverse=True)
+              if "watchOS" in runtime
+              for d in ds if "Apple Watch" in d["name"]
+          ]
+          print(watches[0]["udid"] if watches else "")
+          ')
+          if [ -z "$udid" ]; then
+            runtime=$(xcrun simctl list runtimes available | grep -o 'com.apple.CoreSimulator.SimRuntime.watchOS[-0-9]*' | tail -1)
+            type=$(xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-[^)]*' | tail -1)
+            echo "No watch simulator; creating $type on $runtime"
+            udid=$(xcrun simctl create "CI Watch" "$type" "$runtime")
+          fi
+          xcrun simctl list devices | grep "$udid"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Build for the simulator
+        run: |
+          xcodebuild build \
+            -project watchos/OpenHIITWatch.xcodeproj \
+            -scheme OpenHIITWatch \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build/watch \
+            -quiet \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Screenshot each scene
+        run: |
+          udid=${{ steps.sim.outputs.udid }}
+          bundle=com.codepup.workoutTimer.watchkitapp
+          app=$(find build/watch/Build/Products -name 'OpenHIIT.app' -path '*watchsimulator*' | head -1)
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$app"
+          mkdir -p screenshots
+          for scene in waiting timers starting hint run paused rest break done; do
+            xcrun simctl launch --terminate-running-process "$udid" "$bundle" -demo "$scene"
+            sleep 4
+            xcrun simctl io "$udid" screenshot "screenshots/$scene.png"
+          done
+          # And the live pretend phone, on its timer list.
+          xcrun simctl launch --terminate-running-process "$udid" "$bundle" -fakePhone
+          sleep 4
+          xcrun simctl io "$udid" screenshot "screenshots/fake-phone.png"
+          ls -l screenshots
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: watch-screenshots
+          path: screenshots/
+
+  ios:
+    name: Build the iPhone app with the watch bridge
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          flutter-version: "3.41.6"
+          cache: true
+
+      - name: Build for the simulator
+        run: |
+          flutter pub get
+          flutter build ios --simulator --debug --no-codesign
