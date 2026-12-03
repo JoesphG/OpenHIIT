@@ -171,6 +171,34 @@ void main() {
       expect(started, ['timer-1']);
     });
 
+    test('should hold a start until something can start it', () async {
+      // As when the watch opens the app: its request comes before the
+      // timer list is ready to start it.
+      WearLink.onStart = null;
+      await fromWatch('start:timer-3');
+
+      final started = <String>[];
+      WearLink.onStart = started.add;
+      expect(started, ['timer-3']);
+
+      WearLink.onStart = null;
+      WearLink.onStart = started.add;
+      expect(started, ['timer-3'], reason: 'the request is passed on once');
+    });
+
+    test('should start the timer the watch opened the app for', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        return call.method == 'takeLaunchStart' ? 'timer-4' : null;
+      });
+      final started = <String>[];
+      WearLink.onStart = started.add;
+
+      WearLink.init();
+      await pumpEventQueue();
+      expect(started, ['timer-4']);
+    });
+
     test('should send run controls to the active run only', () async {
       final started = <String>[];
       final commands = <String>[];

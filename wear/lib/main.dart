@@ -70,7 +70,9 @@ class _RunMirrorPageState extends State<RunMirrorPage> {
   final _listScroll = ScrollController();
 
   // A start request waits this long for the phone's run before giving up.
-  static const _startTimeout = Duration(seconds: 6);
+  // If the phone app isn't running, the watch opens it first (see
+  // MainActivity.kt), so allow for it starting from cold.
+  static const _startTimeout = Duration(seconds: 15);
   static const _hintDuration = Duration(seconds: 6);
   String? _startingId;
   DateTime? _startRequestedAt;
@@ -212,7 +214,7 @@ class _RunMirrorPageState extends State<RunMirrorPage> {
       _doneSince = null;
     }
 
-    // The phone app has to be open to start a timer; say so if it isn't.
+    // Say so if the phone never started the run, e.g. it is out of reach.
     final requestedAt = _startRequestedAt;
     if (_startingId != null &&
         requestedAt != null &&
@@ -685,7 +687,7 @@ class _TimerListView extends StatelessWidget {
                 Padding(
                   padding: EdgeInsets.only(top: size * 0.03),
                   child: Text(
-                    "Open OpenHIIT on your phone, then try again",
+                    "Couldn't start it on your phone. Check it's nearby and try again",
                     key: const Key('wear-start-hint'),
                     textAlign: TextAlign.center,
                     style: TextStyle(

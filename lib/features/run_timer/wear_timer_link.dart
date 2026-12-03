@@ -23,6 +23,14 @@ class WearTimerLink extends StatefulWidget {
 class _WearTimerLinkState extends State<WearTimerLink> {
   late final TimerProvider _timers;
 
+  /// A timer the watch asked to start before the timers had loaded, as when
+  /// it opens the app to start one, and when it asked.
+  String? _waitingFor;
+  DateTime? _waitingSince;
+
+  /// How long to wait for the timers to load before dropping a request.
+  static const _loadTimeout = Duration(seconds: 20);
+
   @override
   void initState() {
     super.initState();
@@ -38,13 +46,34 @@ class _WearTimerLinkState extends State<WearTimerLink> {
     super.dispose();
   }
 
-  void _publishTimers() => WearLink.publishTimers(_timers.timers);
+  void _publishTimers() {
+    WearLink.publishTimers(_timers.timers);
+    final waitingFor = _waitingFor;
+    if (waitingFor != null) {
+      _start(waitingFor);
+    }
+  }
 
   void _start(String timerId) {
     final matches = _timers.timers.where((t) => t.id == timerId);
     final navigator = navigatorKey.currentState;
     if (matches.isEmpty || navigator == null) {
-      Log.warning("watch asked to start unknown timer $timerId");
+      // The timers may still be loading, e.g. when the watch just opened the
+      // app; try again when they change.
+      final since = _waitingFor == timerId ? _waitingSince : null;
+      if (since != null && DateTime.now().difference(since) > _loadTimeout) {
+        Log.warning("watch asked to start unknown timer $timerId");
+        _waitingFor = null;
+        _waitingSince = null;
+      } else {
+        _waitingFor = timerId;
+        _waitingSince = since ?? DateTime.now();
+      }
+      return;
+    }
+    _waitingFor = null;
+    _waitingSince = null;
+    if (WearLink.runActive) {
       return;
     }
     final timer = matches.first;

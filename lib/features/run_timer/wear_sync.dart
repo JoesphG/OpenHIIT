@@ -19,7 +19,21 @@ class WearLink {
   static const timersPath = '/openhiit/timers';
 
   /// Starts the timer with the given id when the watch asks for it.
-  static void Function(String timerId)? onStart;
+  ///
+  /// A request that arrives before this is set, e.g. when the watch opened
+  /// the app to start a timer, is passed on as soon as it is.
+  static void Function(String timerId)? get onStart => _onStart;
+  static set onStart(void Function(String timerId)? handler) {
+    _onStart = handler;
+    final pending = _pendingStart;
+    if (handler != null && pending != null) {
+      _pendingStart = null;
+      _requestStart(pending);
+    }
+  }
+
+  static void Function(String timerId)? _onStart;
+  static String? _pendingStart;
 
   static void Function(String command)? _runCommands;
   static String? _lastTimersJson;
@@ -38,13 +52,40 @@ class WearLink {
       final command = call.arguments as String;
       Log.debug("watch command: $command");
       if (command.startsWith('start:')) {
-        if (!runActive) {
-          onStart?.call(command.substring('start:'.length));
-        }
+        _requestStart(command.substring('start:'.length));
       } else {
         _runCommands?.call(command);
       }
     });
+    _takeLaunchStart();
+  }
+
+  static void _requestStart(String timerId) {
+    if (runActive) {
+      return;
+    }
+    final handler = _onStart;
+    if (handler == null) {
+      _pendingStart = timerId;
+    } else {
+      handler(timerId);
+    }
+  }
+
+  /// Picks up a start request the watch made by opening the app, while it
+  /// wasn't running (an openhiit://start link, see MainActivity.kt).
+  static Future<void> _takeLaunchStart() async {
+    try {
+      final timerId = await _channel.invokeMethod<String>('takeLaunchStart');
+      if (timerId != null) {
+        Log.info("app opened by the watch to start timer $timerId");
+        _requestStart(timerId);
+      }
+    } on MissingPluginException {
+      // No watch support on this platform (e.g. iOS).
+    } on PlatformException catch (e) {
+      Log.debug("Wear takeLaunchStart failed: $e");
+    }
   }
 
   /// Shares the timer list so the watch can offer them to start.

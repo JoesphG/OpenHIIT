@@ -21,6 +21,14 @@ object WearProtocol {
     /** Message path for commands sent from the watch to the phone. */
     const val COMMAND_PATH = "/openhiit/command"
 
+    /** The phone's reply to a start command, sent while its app is running. */
+    const val START_ACK_PATH = "/openhiit/start-ack"
+
+    /** Opens the phone app to start a timer, when it isn't running to reply. */
+    fun startUri(timerId: String): Uri =
+        Uri.Builder().scheme("openhiit").authority("start")
+            .appendQueryParameter("timer", timerId).build()
+
     const val KEY_JSON = "json"
     const val KEY_TS = "ts"
 

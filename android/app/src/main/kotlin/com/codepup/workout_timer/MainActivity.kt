@@ -3,6 +3,7 @@ package com.codepup.workout_timer
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
 import com.google.android.gms.wearable.MessageClient
@@ -20,9 +21,48 @@ import io.flutter.plugin.common.MethodChannel
  * Dart calls publish({path, json}) to share the run snapshot or timer list as
  * Data Layer items, and runEnded when a run closes; commands from the watch
  * arrive as messages and are passed to Dart.
+ *
+ * Starting a timer from the watch: while the app is running, the watch's
+ * start message is acknowledged so it knows the phone got it. When it isn't,
+ * there is no one to answer, so the watch opens the app with an
+ * openhiit://start?timer=<id> link instead, which Dart picks up with
+ * takeLaunchStart once it has started.
  */
 class MainActivity : FlutterActivity(), MessageClient.OnMessageReceivedListener {
     private var channel: MethodChannel? = null
+
+    // Timer the watch opened the app to start, until Dart takes it.
+    private var launchStart: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            launchStart = startRequest(intent)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // Already running: Dart is listening, so pass the request on now.
+        startRequest(intent)?.let { channel?.invokeMethod("command", "start:$it") }
+    }
+
+    /** The timer id from an openhiit://start link the watch opened. */
+    private fun startRequest(intent: Intent?): String? {
+        val data = intent?.data ?: return null
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (intent.action != Intent.ACTION_VIEW || data.scheme != "openhiit" ||
+            data.host != START_HOST || fromHistory
+        ) {
+            return null
+        }
+        val timerId = data.getQueryParameter("timer") ?: return null
+        Log.i(TAG, "Opened by the watch to start timer $timerId")
+        // As for a start message: show the run over the lock screen.
+        showOverLockScreen(true)
+        return timerId
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -36,6 +76,10 @@ class MainActivity : FlutterActivity(), MessageClient.OnMessageReceivedListener 
                 "openOnWatch" -> {
                     openOnWatch()
                     result.success(null)
+                }
+                "takeLaunchStart" -> {
+                    result.success(launchStart)
+                    launchStart = null
                 }
                 "runEnded" -> {
                     showOverLockScreen(false)
@@ -69,6 +113,11 @@ class MainActivity : FlutterActivity(), MessageClient.OnMessageReceivedListener 
         }
         val command = String(event.data)
         Log.i(TAG, "Watch command '$command' (engine attached: ${channel != null})")
+        if (command.startsWith("start:")) {
+            // Tell the watch the app is running, so it needn't open it.
+            Wearable.getMessageClient(this)
+                .sendMessage(event.sourceNodeId, START_ACK_PATH, event.data)
+        }
         runOnUiThread {
             // Let a run started from the watch show over the lock screen when
             // the phone is woken mid-workout; the phone stays locked.
@@ -124,5 +173,7 @@ class MainActivity : FlutterActivity(), MessageClient.OnMessageReceivedListener 
         private const val PING_PATH = "/openhiit/ping"
         private const val WATCH_RUN_URI = "openhiit://run"
         private const val PONG_PATH = "/openhiit/pong"
+        private const val START_ACK_PATH = "/openhiit/start-ack"
+        private const val START_HOST = "start"
     }
 }
