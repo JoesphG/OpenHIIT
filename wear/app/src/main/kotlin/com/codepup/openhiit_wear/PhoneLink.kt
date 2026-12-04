@@ -32,16 +32,25 @@ class PhoneLink(
     // Opens the phone app if the pending start isn't acknowledged in time.
     private var openPhoneIfUnanswered: Runnable? = null
 
-    /** Listens for the phone, and catches up on anything published meanwhile. */
-    fun start() {
+    init {
+        // For the phone's answer to a start, which may come while the app is
+        // in the background, so listen until close().
+        Wearable.getMessageClient(this.context).addListener(this)
+    }
+
+    /** Listens for what the phone publishes, and catches up on anything published meanwhile. */
+    fun resume() {
         Wearable.getDataClient(context).addListener(this)
-        Wearable.getMessageClient(context).addListener(this)
         fetch(WearProtocol.RUN_PATH)
         fetch(WearProtocol.TIMERS_PATH)
     }
 
-    fun stop() {
+    fun pause() {
         Wearable.getDataClient(context).removeListener(this)
+    }
+
+    fun close() {
+        pause()
         Wearable.getMessageClient(context).removeListener(this)
         cancelOpenPhone()
     }

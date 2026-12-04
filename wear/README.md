@@ -55,6 +55,18 @@ each screen are in `WatchApp.kt`.
 
 Requires Wear OS 3 or later (API 30+).
 
+### Without a phone
+
+Debug builds can show the phone's messages from `protocol/fixtures` instead,
+on a watch or the Wear OS emulator:
+
+```sh
+./gradlew installDebug
+./demo.sh timers       # the timer list
+./demo.sh run 12       # the two-set run, 12s after the phone sent it
+./demo.sh paused       # the same run, paused
+```
+
 ## Sideload onto a Pixel Watch
 
 1. On the watch: Settings > System > About > Versions, tap **Build number**

@@ -1,11 +1,14 @@
 package com.codepup.openhiit_wear
 
 import android.Manifest
+import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -41,6 +44,11 @@ class MainActivity : ComponentActivity(), WatchActions {
 
     private var screenKeptOn = false
 
+    private var syncAlertsOnNextRun = false
+
+    // Debug builds: showing data passed in with adb instead of the phone's.
+    private var demo = false
+
     // Whether a run (or its "Done!") is on screen.
     private var runShowing = false
 
@@ -67,7 +75,7 @@ class MainActivity : ComponentActivity(), WatchActions {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        link = PhoneLink(this, ::onPublished)
+        link = PhoneLink(this) { path, json -> onPublished(path, json) }
         heartRate = HeartRateMonitor(this) { reading ->
             main.post {
                 bpm = Math.round(reading).toInt()
@@ -82,6 +90,7 @@ class MainActivity : ComponentActivity(), WatchActions {
             BackHandler(enabled = ui.screen is WatchScreen.Run) { stop() }
             WatchApp(ui, this)
         }
+        takeDemo(intent)
 
         val missing = listOfNotNull(
             heartRatePermission,
@@ -102,13 +111,40 @@ class MainActivity : ComponentActivity(), WatchActions {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeDemo(intent)
+    }
+
+    /**
+     * Debug builds only: shows a run or timer list passed with adb as base64
+     * JSON (demoRun, demoTimers), to try the screens without a phone. See
+     * wear/README.md.
+     */
+    private fun takeDemo(intent: Intent?) {
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0 || intent == null) {
+            return
+        }
+        for ((extra, path) in listOf(
+            "demoTimers" to WearProtocol.TIMERS_PATH,
+            "demoRun" to WearProtocol.RUN_PATH,
+        )) {
+            val encoded = intent.getStringExtra(extra) ?: continue
+            demo = true
+            onPublished(path, String(Base64.decode(encoded, Base64.DEFAULT)), fromPhone = false)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         isForeground = true
         ClockSync.onOffsetChanged = { main.post { refresh() } }
         ClockSync.measure(this)
         startHeartRate()
-        link.start()
+        // Opening the app may start the run alerts, in case Android refused
+        // while it was closed; RunListenerService keeps them in step after.
+        syncAlertsOnNextRun = true
+        link.resume()
         main.post(ticker)
     }
 
@@ -124,20 +160,29 @@ class MainActivity : ComponentActivity(), WatchActions {
         main.removeCallbacks(ticker)
         ClockSync.onOffsetChanged = null
         heartRate.stop()
-        link.stop()
+        link.pause()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        link.close()
+        super.onDestroy()
     }
 
     /** Snapshots carry the phone's timestamps, so count on its clock. */
     private fun now() = ClockSync.phoneNow(this)
 
-    private fun onPublished(path: String, json: String?) {
+    private fun onPublished(path: String, json: String?, fromPhone: Boolean = true) {
+        if (demo && fromPhone) {
+            return
+        }
         when (path) {
             WearProtocol.RUN_PATH -> {
                 state.receiveRun(json, now())
-                // Opening the app may start the run alerts, in case Android
-                // refused while it was closed.
-                RunAlerts.sync(this, json)
+                if (syncAlertsOnNextRun) {
+                    syncAlertsOnNextRun = false
+                    RunAlerts.sync(this, json)
+                }
             }
             WearProtocol.TIMERS_PATH -> state.receiveTimers(json)
         }
