@@ -12,6 +12,12 @@ if (localPropertiesFile.exists()) {
     }
 }
 
+// Wear OS support (the watch app in wear/) needs Google Play services, so it
+// is off by default and the app builds without them. Turn it on with
+// openhiit.wear=true in android/local.properties, or -Popenhiit.wear=true.
+def wearEnabled = (findProperty('openhiit.wear') ?: localProperties.getProperty('openhiit.wear')) == 'true'
+logger.lifecycle("OpenHIIT Wear OS support: ${wearEnabled ? 'on' : 'off'}")
+
 def flutterVersionCode = localProperties.getProperty('flutter.versionCode')
 if (flutterVersionCode == null) {
     flutterVersionCode = '1'
@@ -45,6 +51,8 @@ android {
 
     sourceSets {
         main.java.srcDirs += 'src/main/kotlin'
+        // The real WatchBridge, or one that does nothing.
+        main.java.srcDirs += wearEnabled ? 'src/wear/kotlin' : 'src/nowear/kotlin'
     }
 
     defaultConfig {
@@ -89,8 +97,14 @@ flutter {
 
 dependencies {
     implementation "androidx.multidex:multidex:2.0.1"
-    // Mirrors running timers to the Wear OS app in wear/.
-    implementation 'com.google.android.gms:play-services-wearable:19.0.0'
-    implementation 'androidx.wear:wear-remote-interactions:1.1.0'
+    if (wearEnabled) {
+        // Mirrors running timers to the Wear OS app in wear/.
+        implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+        implementation 'androidx.wear:wear-remote-interactions:1.1.0'
+        // RemoteActivityHelper returns a Guava ListenableFuture. Guava is
+        // already in the app at runtime (from a plugin), so only compile
+        // against it.
+        compileOnly 'com.google.guava:guava:28.1-android'
+    }
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }
