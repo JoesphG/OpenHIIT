@@ -1,0 +1,107 @@
+{
+  "runId": "run-1",
+  "active": false,
+  "name": "Sets Tester",
+  "paused": false,
+  "index": 0,
+  "remainingMs": 0,
+  "sentAt": 1792584000000,
+  "intervals": [
+    {
+      "action": "Get Ready",
+      "seconds": 10,
+      "interval": 0,
+      "total": 2,
+      "set": 1,
+      "totalSets": 2,
+      "kind": "Get Ready",
+      "startSound": "",
+      "countdownSound": "countdown-beep",
+      "endSound": ""
+    },
+    {
+      "action": "Push-ups",
+      "seconds": 10,
+      "interval": 1,
+      "total": 2,
+      "set": 1,
+      "totalSets": 2,
+      "kind": "Push-ups",
+      "startSound": "short-whistle",
+      "countdownSound": "countdown-beep",
+      "endSound": ""
+    },
+    {
+      "action": "Rest",
+      "seconds": 5,
+      "interval": 0,
+      "total": 2,
+      "set": 1,
+      "totalSets": 2,
+      "kind": "Rest",
+      "startSound": "short-rest-beep",
+      "countdownSound": "countdown-beep",
+      "endSound": ""
+    },
+    {
+      "action": "Squats",
+      "seconds": 10,
+      "interval": 2,
+      "total": 2,
+      "set": 1,
+      "totalSets": 2,
+      "kind": "Squats",
+      "startSound": "short-whistle",
+      "countdownSound": "countdown-beep",
+      "endSound": ""
+    },
+    {
+      "action": "Rest between sets",
+      "seconds": 30,
+      "interval": 0,
+      "total": 2,
+      "set": 2,
+      "totalSets": 2,
+      "kind": "Break",
+      "startSound": "horn",
+      "countdownSound": "countdown-beep",
+      "endSound": ""
+    },
+    {
+      "action": "Push-ups",
+      "seconds": 10,
+      "interval": 1,
+      "total": 2,
+      "set": 2,
+      "totalSets": 2,
+      "kind": "Push-ups",
+      "startSound": "short-whistle",
+      "countdownSound": "countdown-beep",
+      "endSound": ""
+    },
+    {
+      "action": "Rest",
+      "seconds": 5,
+      "interval": 0,
+      "total": 2,
+      "set": 2,
+      "totalSets": 2,
+      "kind": "Rest",
+      "startSound": "short-rest-beep",
+      "countdownSound": "countdown-beep",
+      "endSound": ""
+    },
+    {
+      "action": "Squats",
+      "seconds": 10,
+      "interval": 2,
+      "total": 2,
+      "set": 2,
+      "totalSets": 2,
+      "kind": "Squats",
+      "startSound": "short-whistle",
+      "countdownSound": "countdown-beep",
+      "endSound": "long-bell"
+    }
+  ]
+}

@@ -90,27 +90,30 @@ class WearLink {
 
   /// Shares the timer list so the watch can offer them to start.
   static Future<void> publishTimers(List<TimerType> timers) async {
-    final json = jsonEncode({
-      'timers': [
-        for (final timer in timers)
-          {
-            'id': timer.id,
-            'name': timer.name,
-            'color': timer.color,
-            'totalTime': timer.totalTime,
-            'activeIntervals': timer.activeIntervals,
-            'sets': timer.timeSettings.restarts + 1,
-            'workTime': timer.timeSettings.workTime,
-            'restTime': timer.timeSettings.restTime,
-          },
-      ],
-    });
+    final json = jsonEncode(timersMessage(timers));
     if (json == _lastTimersJson) {
       return;
     }
     _lastTimersJson = json;
     await publish(timersPath, json);
   }
+
+  /// The timer list as published at [timersPath] (see protocol/README.md).
+  static Map<String, dynamic> timersMessage(List<TimerType> timers) => {
+        'timers': [
+          for (final timer in timers)
+            {
+              'id': timer.id,
+              'name': timer.name,
+              'color': timer.color,
+              'totalTime': timer.totalTime,
+              'activeIntervals': timer.activeIntervals,
+              'sets': timer.timeSettings.restarts + 1,
+              'workTime': timer.timeSettings.workTime,
+              'restTime': timer.timeSettings.restTime,
+            },
+        ],
+      };
 
   /// Opens the run screen on the watch, which can't open itself.
   static Future<void> _openOnWatch() async {
@@ -156,7 +159,8 @@ class WearSync {
     required this.intervals,
     required this.tiles,
     this.timerUpdates,
-  }) : runId = DateTime.now().microsecondsSinceEpoch.toString();
+    String? runId,
+  }) : runId = runId ?? DateTime.now().microsecondsSinceEpoch.toString();
 
   final String runId;
   final String name;
