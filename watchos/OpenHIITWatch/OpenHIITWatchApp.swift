@@ -56,6 +56,8 @@ enum Demo {
         func runSets(at seconds: TimeInterval) {
             phone.handle("start:\(timers[1].id)")
             store.freeze(at: start.addingTimeInterval(seconds))
+            // The phone publishes the interval it's on.
+            phone.tick()
         }
 
         switch scene {

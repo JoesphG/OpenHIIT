@@ -80,13 +80,22 @@ public final class FakePhone {
         return true
     }
 
-    /// Publishes the end of the run once its time is up; the watch counts
-    /// down on its own in between.
+    /// Publishes the run when it moves to a new interval and when it ends,
+    /// as the phone does; the watch counts down on its own in between.
     public func tick() {
-        guard var run = run, run.active, run.position(at: now()).done else {
+        guard var run = run, run.active else {
             return
         }
-        run.active = false
+        let position = run.position(at: now())
+        if position.done {
+            run.active = false
+        } else if position.index != run.index {
+            run.index = position.index
+            run.remainingMs = position.remainingMs
+            run.sentAt = now()
+        } else {
+            return
+        }
         self.run = run
         publish(run)
     }

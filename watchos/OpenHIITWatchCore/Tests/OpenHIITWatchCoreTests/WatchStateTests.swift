@@ -72,6 +72,21 @@ final class WatchStateTests: XCTestCase {
         XCTAssertEqual(position.remainingSeconds, 38)
     }
 
+    func testKeepsShowingALongRunAsThePhonePublishesEachInterval() {
+        let rig = Rig()
+        rig.phone.connect()
+        rig.start("sample-sets")
+        for _ in 0..<170 {
+            rig.advance(1)
+        }
+        // 170s in: the rest between sets, many intervals after the start.
+        guard case let .run(snapshot, position) = rig.state.screen(now: rig.now) else {
+            return XCTFail("expected the run, not a stale one")
+        }
+        XCTAssertEqual(snapshot.intervals[position.index].setLabel, "Next: Set 2/4")
+        XCTAssertEqual(position.remainingSeconds, 20)
+    }
+
     func testFollowsPauseResumeAndSkipping() {
         let rig = Rig()
         rig.phone.connect()

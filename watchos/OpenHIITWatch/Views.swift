@@ -44,6 +44,11 @@ struct RunView: View {
 
         NavigationStack {
             VStack(spacing: 2) {
+                Text(interval.action)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityIdentifier("watch-action")
                 Text(snapshot.paused ? "Paused" : detail)
                     .font(.footnote.weight(.semibold))
                     .monospacedDigit()
@@ -80,8 +85,6 @@ struct RunView: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(intervalColor(interval.kind).gradient)
-            .navigationTitle(interval.action)
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
