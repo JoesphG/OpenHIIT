@@ -48,15 +48,14 @@ List<TimerListTileModel> listItems(
 
     listItems.add(
       TimerListTileModel(
-        action: interval.name == "Break" || isBetweenSets
-            ? "Rest between sets"
-            : interval.name,
+        action: isBetweenSets ? "Rest between sets" : interval.name,
         showMinutes: timer.showMinutes,
         interval: isActive ? workIntervalIndex : 0,
         total: timer.activeIntervals,
         seconds: interval.time,
         set: currentSet,
         totalSets: totalSets,
+        betweenSets: isBetweenSets,
       ),
     );
   }

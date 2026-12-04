@@ -33,38 +33,39 @@ class RunTimerAppBar extends StatelessWidget {
               ),
             )),
       ),
-      const Spacer(),
-      FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Text(
-              intervalLabel,
-              style: const TextStyle(color: Colors.white, fontSize: 30),
-            ),
-            if (setLabel != null && setLabel!.isNotEmpty)
+      // Scale the labels down rather than overflow next to the buttons.
+      Expanded(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
               Text(
-                setLabel!,
-                style: TextStyle(
-                    color: Colors.white.withValues(alpha: .9),
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600),
+                intervalLabel,
+                style: const TextStyle(color: Colors.white, fontSize: 30),
               ),
-            if (totalLabel != null && totalLabel!.isNotEmpty)
-              Text(
-                totalLabel!,
-                key: const Key("run-timer-total-label"),
-                style: TextStyle(
-                    color: Colors.white.withValues(alpha: .9),
-                    fontSize: 16,
-                    fontFeatures: const [FontFeature.tabularFigures()]),
-              ),
-          ],
+              if (setLabel != null && setLabel!.isNotEmpty)
+                Text(
+                  setLabel!,
+                  style: TextStyle(
+                      color: Colors.white.withValues(alpha: .9),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600),
+                ),
+              if (totalLabel != null && totalLabel!.isNotEmpty)
+                Text(
+                  totalLabel!,
+                  key: const Key("run-timer-total-label"),
+                  style: TextStyle(
+                      color: Colors.white.withValues(alpha: .9),
+                      fontSize: 16,
+                      fontFeatures: const [FontFeature.tabularFigures()]),
+                ),
+            ],
+          ),
         ),
       ),
-      const Spacer(),
       const SizedBox(
         width: 50,
         height: 50,

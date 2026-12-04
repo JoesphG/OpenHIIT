@@ -35,15 +35,20 @@ void main() {
           [0, 1, 0, 2, 0, 1, 0, 2, 0, 1, 0, 2]);
       expect(items.first.setString(), "Set 1 of 3 • 2 left");
       expect(items.last.setString(), "Set 3 of 3 • last set");
+      expect(items.where((i) => i.betweenSets).map((i) => items.indexOf(i)),
+          [4, 8]);
       expect(items[4].nextSetString(), "Next: Set 2 of 3");
       expect(items[1].nextSetString(), isEmpty);
     });
 
-    test('should treat plain rest between sets as rest between sets', () {
+    test('should label a plain rest between sets as rest between sets', () {
       final timer = buildTimer(restarts: 1, breakTime: 0);
       final items = listItems(timer, generateIntervalsFromTimer(timer));
 
       expect(items[4].action, "Rest between sets");
+      expect(items[4].betweenSets, isTrue);
+      expect(items[4].nextSetString(), "Next: Set 2 of 2");
+      expect(items[2].betweenSets, isFalse);
       expect(items[5].set, 2);
     });
 
