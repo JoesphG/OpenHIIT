@@ -7,18 +7,24 @@ change. The watch's pause, previous and next buttons control the phone.
 
 ## How it works
 
+A native Kotlin app with Compose for Wear OS, in `app/src/main/kotlin`:
+
 - The phone stays the source of truth. `lib/features/run_timer/wear_sync.dart`
   publishes a snapshot (intervals, labels, current interval, time remaining)
   as a Wearable Data Layer item whenever the interval or pause state changes.
+  The messages are described in [`protocol/README.md`](../protocol/README.md).
 - The watch counts down locally from the latest snapshot
-  (`lib/run_snapshot.dart`), so nothing is sent on every tick.
-- Watch buttons send messages back to the phone, which applies them to the
-  real timer and publishes a fresh snapshot.
-- While a run is active, `OngoingRun` keeps an Ongoing Activity up, so the
-  OpenHIIT icon sits on the watch face and in recents to get back into the run.
+  (`model/RunSnapshot.kt`), so nothing is sent on every tick. `model/` is plain
+  Kotlin, and `model/WatchState.kt` decides what's on screen.
+- `PhoneLink.kt` talks to the phone; `MainActivity.kt` and `WatchApp.kt` are
+  the screens. Watch buttons send messages back to the phone, which applies
+  them to the real timer and publishes a fresh snapshot.
+- While a run is active, `RunAlertService` plays the cues in time with the
+  phone, and `OngoingRun` keeps an Ongoing Activity up, so the OpenHIIT icon
+  sits on the watch face and in recents to get back into the run. Both run
+  while the app is closed, started by `RunListenerService`.
 - When nothing is running, the watch lists the phone's timers. Tapping one
-  asks the phone to start it; the phone app must be open (it can be locked
-  or in the background), as Android won't let it open itself.
+  starts it on the phone, opening the phone app first if it isn't running.
 - Heart rate comes from Wear OS Health Services and is only measured while
   the app is on screen.
 
@@ -27,13 +33,25 @@ key**, so this app uses `com.codepup.workout_timer` and signs release builds
 with `../android/key.properties`, like the phone app. It needs Google Play
 Services on both devices.
 
-## Build
+The phone app leaves out Wear OS support, and with it Google Play Services,
+unless it's turned on. Add `openhiit.wear=true` to `android/local.properties`,
+or build with `flutter build apk --release --android-project-arg=openhiit.wear=true`.
+The build prints `OpenHIIT Wear OS support: on` when it's included.
+
+## Build and test
+
+Needs JDK 17 and the Android SDK (set `sdk.dir` in `local.properties`, or
+`ANDROID_HOME`). Open the `wear/` folder in Android Studio, or:
 
 ```sh
 cd wear
-flutter build apk --release
-# build/app/outputs/flutter-apk/app-release.apk
+./gradlew testDebugUnitTest   # tests against protocol/fixtures
+./gradlew assembleRelease     # app/build/outputs/apk/release/app-release.apk
 ```
+
+The unit tests read the phone's real messages from `protocol/fixtures`, so
+they fail if the phone's side changes; see `protocol/README.md`. Previews of
+each screen are in `WatchApp.kt`.
 
 Requires Wear OS 3 or later (API 30+).
 
@@ -47,7 +65,7 @@ Requires Wear OS 3 or later (API 30+).
    ```sh
    adb pair <ip>:<pairing-port>     # enter the code
    adb connect <ip>:<debug-port>    # port shown on the Wireless debugging screen
-   adb install build/app/outputs/flutter-apk/app-release.apk
+   adb install app/build/outputs/apk/release/app-release.apk
    ```
 
 3. Open OpenHIIT on the watch once and allow the heart rate and notification

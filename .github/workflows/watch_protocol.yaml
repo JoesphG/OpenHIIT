@@ -1,0 +1,66 @@
+name: Watch Protocol
+
+# The phone and the Wear OS app both test against protocol/fixtures, so a
+# change to either side's messages fails here. See protocol/README.md.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'protocol/**'
+      - 'wear/**'
+      - 'lib/features/run_timer/wear_sync.dart'
+      - 'test/protocol_fixtures_test.dart'
+      - '.github/workflows/watch_protocol.yaml'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'protocol/**'
+      - 'wear/**'
+      - 'lib/features/run_timer/wear_sync.dart'
+      - 'test/protocol_fixtures_test.dart'
+      - '.github/workflows/watch_protocol.yaml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Check the phone sends the fixtures
+        run: flutter test test/protocol_fixtures_test.dart
+
+  wear:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wear
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Test the Wear OS app against the fixtures and build it
+        run: ./gradlew --console=plain testDebugUnitTest assembleDebug lintDebug
