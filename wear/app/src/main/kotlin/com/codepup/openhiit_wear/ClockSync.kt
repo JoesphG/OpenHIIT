@@ -22,6 +22,12 @@ object ClockSync {
     private const val PINGS = 6
     private const val PING_GAP_MS = 250L
 
+    /** How long a reading is kept over a worse one. */
+    private const val KEEP_FOR_MS = 30 * 60_000L
+
+    /** How much slower a new reading may be and still replace a kept one. */
+    private const val ROUND_TRIP_SLACK_MS = 30L
+
     /** Ignore offset changes smaller than this when deciding to reschedule. */
     private const val RESCHEDULE_THRESHOLD_MS = 15L
 
@@ -41,7 +47,17 @@ object ClockSync {
 
     fun measure(context: Context) {
         val app = context.applicationContext
-        bestRoundTripMs = Long.MAX_VALUE
+        // Keep a recent good reading unless this round does about as well.
+        // Clocks drift by microseconds a minute, but a ping sent just as the
+        // watch wakes can take half a second, with the error up to half that.
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val lastRoundTrip = prefs.getLong("roundTripMs", Long.MAX_VALUE)
+        val age = System.currentTimeMillis() - prefs.getLong("measuredAt", 0)
+        bestRoundTripMs = if (lastRoundTrip != Long.MAX_VALUE && age in 0..KEEP_FOR_MS) {
+            lastRoundTrip + ROUND_TRIP_SLACK_MS
+        } else {
+            Long.MAX_VALUE
+        }
         val handler = Handler(Looper.getMainLooper())
         Wearable.getNodeClient(app).connectedNodes.addOnSuccessListener { nodes ->
             val messages = Wearable.getMessageClient(app)
@@ -68,8 +84,11 @@ object ClockSync {
         bestRoundTripMs = roundTrip
         val offset = phoneAt - (sentAt + receivedAt) / 2
         val previous = offsetMs(context)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putLong("offsetMs", offset).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong("offsetMs", offset)
+            .putLong("roundTripMs", roundTrip)
+            .putLong("measuredAt", receivedAt)
+            .apply()
         Log.i(TAG, "Clock offset ${offset}ms (round trip ${roundTrip}ms)")
 
         if (abs(offset - previous) >= RESCHEDULE_THRESHOLD_MS) {

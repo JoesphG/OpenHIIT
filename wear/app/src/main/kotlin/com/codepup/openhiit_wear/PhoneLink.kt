@@ -15,8 +15,9 @@ import com.google.android.gms.wearable.Wearable
 
 /**
  * The open app's connection to the phone over the Wearable Data Layer (see
- * protocol/README.md). [onPublished] gets the JSON the phone publishes at
- * [WearProtocol.RUN_PATH] and [WearProtocol.TIMERS_PATH], on the main thread.
+ * protocol/README.md). Run snapshots go to [RunStore]; [onPublished] gets the
+ * timer list the phone publishes at [WearProtocol.TIMERS_PATH], on the main
+ * thread.
  *
  * Starting a timer waits briefly for the phone to acknowledge it. Only a
  * running phone app can, so with no reply the watch opens the app on the
@@ -60,11 +61,11 @@ class PhoneLink(
         Wearable.getDataClient(context)
             .getDataItems(WearProtocol.uri(path))
             .addOnSuccessListener { buffer ->
-                val json = buffer
-                    .maxByOrNull { WearProtocol.timestamp(it) }
-                    ?.let { WearProtocol.json(it) }
+                val newest = buffer.maxByOrNull { WearProtocol.timestamp(it) }
+                val json = newest?.let { WearProtocol.json(it) }
+                val ts = newest?.let { WearProtocol.timestamp(it) } ?: Long.MIN_VALUE
                 buffer.release()
-                onPublished(path, json)
+                received(path, json, ts)
             }
             .addOnFailureListener { Log.w(TAG, "Couldn't read $path", it) }
     }
@@ -73,9 +74,19 @@ class PhoneLink(
         // The buffer is only valid during this call, so read it straight away.
         val latest = events
             .filter { it.type == DataEvent.TYPE_CHANGED }
-            .associate { it.dataItem.uri.path to WearProtocol.json(it.dataItem) }
-        main.post {
-            latest.forEach { (path, json) -> if (path != null) onPublished(path, json) }
+            .associate {
+                it.dataItem.uri.path to (WearProtocol.json(it.dataItem) to WearProtocol.timestamp(it.dataItem))
+            }
+        latest.forEach { (path, item) -> if (path != null) received(path, item.first, item.second) }
+    }
+
+    private fun received(path: String, json: String?, ts: Long) {
+        if (path == WearProtocol.RUN_PATH) {
+            // Via the store, which keeps the newest of these and the ones the
+            // background listener gets.
+            RunStore.offer(json, ts)
+        } else {
+            main.post { onPublished(path, json) }
         }
     }
 

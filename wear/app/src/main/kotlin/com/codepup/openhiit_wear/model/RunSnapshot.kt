@@ -134,6 +134,19 @@ data class RunSnapshot(
     fun isStale(position: RunPosition): Boolean =
         !paused && !position.done && position.index >= index + 2
 
+    /**
+     * How far this snapshot is from where [previous] predicted the run would
+     * be when this one was sent, in milliseconds of the run: positive when
+     * the phone is ahead of the prediction, negative when behind. Null when
+     * they aren't the same running run.
+     */
+    fun driftFrom(previous: RunSnapshot): Long? {
+        if (previous.runId != runId || !active || !previous.active || paused || previous.paused) {
+            return null
+        }
+        return positionAt(sentAt).elapsedTotalMs - previous.positionAt(sentAt).elapsedTotalMs
+    }
+
     /** A copy frozen at [position], to pause at once before the phone confirms. */
     fun pausedAt(position: RunPosition, now: Long): RunSnapshot =
         copy(paused = true, index = position.index, remainingMs = position.remainingMs, sentAt = now)

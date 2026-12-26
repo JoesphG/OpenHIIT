@@ -76,6 +76,18 @@ class ProtocolFixturesTest {
     }
 
     @Test
+    fun `should measure how far the phone is from the last snapshot`() {
+        val run = run("run_active.json")
+        val onTime = run.copy(index = 4, remainingMs = 27_500, sentAt = run.sentAt + 10_000)
+        assertEquals(0L, onTime.driftFrom(run))
+        // Half a second behind: the phone's timer lost time to late ticks.
+        val behind = onTime.copy(remainingMs = 28_000)
+        assertEquals(-500L, behind.driftFrom(run))
+        assertEquals(null, run("run_paused.json").driftFrom(run))
+        assertEquals(null, onTime.copy(runId = "run-2").driftFrom(run))
+    }
+
+    @Test
     fun `should hold a paused run`() {
         val run = run("run_paused.json")
         assertTrue(run.paused)

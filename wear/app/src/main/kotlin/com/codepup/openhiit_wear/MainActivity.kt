@@ -144,6 +144,10 @@ class MainActivity : ComponentActivity(), WatchActions {
         // Opening the app may start the run alerts, in case Android refused
         // while it was closed; RunListenerService keeps them in step after.
         syncAlertsOnNextRun = true
+        // Start from the newest snapshot, which may have come in while the
+        // app was asleep, then follow new ones.
+        RunStore.listen(onRun)
+        onRun(RunStore.json)
         link.resume()
         main.post(ticker)
     }
@@ -160,6 +164,7 @@ class MainActivity : ComponentActivity(), WatchActions {
         main.removeCallbacks(ticker)
         ClockSync.onOffsetChanged = null
         heartRate.stop()
+        RunStore.unlisten(onRun)
         link.pause()
         super.onPause()
     }
@@ -168,6 +173,8 @@ class MainActivity : ComponentActivity(), WatchActions {
         link.close()
         super.onDestroy()
     }
+
+    private val onRun: (String?) -> Unit = { json -> onPublished(WearProtocol.RUN_PATH, json) }
 
     /** Snapshots carry the phone's timestamps, so count on its clock. */
     private fun now() = ClockSync.phoneNow(this)
