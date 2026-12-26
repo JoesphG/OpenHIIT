@@ -36,10 +36,12 @@ class WearLink {
   static String? _pendingStart;
 
   static void Function(String command)? _runCommands;
+  static bool _runFinished = false;
   static String? _lastTimersJson;
 
-  /// Whether a run is on screen; the watch can't start a second one.
-  static bool get runActive => _runCommands != null;
+  /// Whether a run is going on screen; the watch can't start a second one.
+  /// A finished one doesn't count: it's closed to start the next.
+  static bool get runActive => _runCommands != null && !_runFinished;
 
   static void init() {
     // Clear any run the watch still shows from before the app last closed,
@@ -63,6 +65,13 @@ class WearLink {
   static void _requestStart(String timerId) {
     if (runActive) {
       return;
+    }
+    // A finished run stays on screen until it's closed, which the watch
+    // can't see. Close it, as its back button would.
+    final finished = _runCommands;
+    if (finished != null && _runFinished) {
+      Log.info("closing the finished run to start $timerId from the watch");
+      finished('stop');
     }
     final handler = _onStart;
     if (handler == null) {
@@ -151,8 +160,8 @@ class WearLink {
 /// Mirrors a running timer to the watch.
 ///
 /// The phone stays the source of truth. It publishes a snapshot whenever the
-/// interval or pause state changes, and the watch counts down locally from
-/// it, so nothing is sent on every tick.
+/// interval or pause state changes, or its timer drifts from the clock, and
+/// the watch counts down locally from it, so nothing is sent on every tick.
 class WearSync {
   WearSync({
     required this.name,
@@ -176,7 +185,24 @@ class WearSync {
   /// watch's countdown cues follow the phone's actual pace.
   static const resyncBefore = 5000000;
 
+  /// How far the timer may get from where the last snapshot tells the watch
+  /// it is before a fresh one is sent, in microseconds.
+  ///
+  /// The background timer counts down 100ms per tick rather than by the
+  /// clock, so it falls behind when ticks come late, e.g. while the phone is
+  /// locked or busy. The watch counts on the clock, so without this it runs
+  /// ahead until the next interval.
+  static const maxDrift = 300000;
+
+  /// How long after a run starts to ignore updates that aren't at its start,
+  /// which come from the last run's timer service.
+  static const staleUpdatesFor = Duration(seconds: 2);
+
   int? _lastIndex;
+  // Where the run was, in microseconds from its start, and when, as last
+  // published.
+  int? _publishedElapsed;
+  DateTime? _publishedAt;
   bool? _lastPaused;
   bool? _lastEnded;
   int? _resyncedIndex;
@@ -187,15 +213,28 @@ class WearSync {
   /// when the watch's buttons are pressed, and starts following the timer.
   void listen(void Function(String command) onCommand) {
     WearLink._runCommands = onCommand;
+    WearLink._runFinished = false;
     // Follow the background timer's own updates rather than the run screen's
     // builds: they arrive every 100ms even while the phone is locked, so each
     // snapshot is stamped with when the timer was actually at that point.
     final updates = timerUpdates ?? FlutterBackgroundService().on('update');
+    final listenedAt = DateTime.now();
+    var started = false;
     _updates = updates.listen((data) {
       if (data == null) {
         return;
       }
       final state = TimerState.fromMap(data);
+      // The last run's timer service can still be sending for a moment after
+      // a new run starts, so wait for this run's start before following.
+      if (!started) {
+        final atStart = state.currentInterval == 0 && state.status != 'End';
+        if (!atStart &&
+            DateTime.now().difference(listenedAt) < staleUpdatesFor) {
+          return;
+        }
+        started = true;
+      }
       update(
         index: state.currentInterval,
         remainingMicroSeconds: state.currentMicroSeconds,
@@ -205,8 +244,9 @@ class WearSync {
     });
   }
 
-  /// Publishes the run when the interval, pause or end state changes, and
-  /// once more shortly before each interval ends.
+  /// Publishes the run when the interval, pause or end state changes, once
+  /// more shortly before each interval ends, and whenever the timer drifts
+  /// more than [maxDrift] from where the last snapshot said it would be.
   void update({
     required int index,
     required int remainingMicroSeconds,
@@ -214,14 +254,16 @@ class WearSync {
     required bool ended,
     DateTime? at,
   }) {
+    final now = at ?? DateTime.now();
+    final elapsed = _elapsed(index, remainingMicroSeconds);
     final changed =
         index != _lastIndex || paused != _lastPaused || ended != _lastEnded;
-    final resync = !changed &&
-        !paused &&
-        !ended &&
+    final running = !changed && !paused && !ended;
+    final resync = running &&
         _resyncedIndex != index &&
         remainingMicroSeconds <= resyncBefore;
-    if (!changed && !resync) {
+    final drifted = running && _drift(elapsed, now).abs() > maxDrift;
+    if (!changed && !resync && !drifted) {
       return;
     }
     if (_lastIndex == null && !ended) {
@@ -231,19 +273,50 @@ class WearSync {
     if (changed) {
       // An interval that starts inside the resync window needs no resync.
       _resyncedIndex = remainingMicroSeconds <= resyncBefore ? index : null;
-    } else {
+    } else if (remainingMicroSeconds <= resyncBefore) {
+      // Any snapshot inside the window does for the resync.
       _resyncedIndex = index;
     }
     _lastIndex = index;
     _lastPaused = paused;
     _lastEnded = ended;
+    if (ended && !_stopped && _updates != null) {
+      WearLink._runFinished = true;
+    }
+    _publishedElapsed = elapsed;
+    _publishedAt = now;
     _publish(snapshot(
       index: index,
       remainingMicroSeconds: remainingMicroSeconds,
       paused: paused,
       active: !ended,
-      at: at,
+      at: now,
     ));
+  }
+
+  /// Microseconds of the run done at [index] with [remainingMicroSeconds] left.
+  int _elapsed(int index, int remainingMicroSeconds) {
+    var elapsed = 0;
+    for (var i = 0; i < index && i < intervals.length; i++) {
+      elapsed += intervals[i].time * 1000000;
+    }
+    if (index < intervals.length) {
+      elapsed += intervals[index].time * 1000000 - remainingMicroSeconds;
+    }
+    return elapsed;
+  }
+
+  /// How far [elapsed] at [now] is from where the watch, counting on from the
+  /// last snapshot, thinks the run is: negative when the timer is behind.
+  int _drift(int elapsed, DateTime now) {
+    final publishedElapsed = _publishedElapsed;
+    final publishedAt = _publishedAt;
+    if (publishedElapsed == null || publishedAt == null) {
+      return 0;
+    }
+    final expected =
+        publishedElapsed + now.difference(publishedAt).inMicroseconds;
+    return elapsed - expected;
   }
 
   /// Tells the watch the run is over and stops taking its commands.
@@ -256,6 +329,7 @@ class WearSync {
     _stopped = true;
     _updates?.cancel();
     WearLink._runCommands = null;
+    WearLink._runFinished = false;
     WearLink._runEnded();
     _publish(snapshot(
         index: 0, remainingMicroSeconds: 0, paused: false, active: false));

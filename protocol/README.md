@@ -4,9 +4,15 @@ How the phone app (`lib/features/run_timer/wear_sync.dart`) talks to the watch
 apps: Wear OS in `wear/`, and Apple Watch on the `feat/apple-watch` branch.
 
 The phone owns the timer. It publishes a **run snapshot** when the interval,
-pause or end state changes, plus once shortly before each interval ends. The
-watch counts down locally from the latest snapshot, so nothing is sent every
-second.
+pause or end state changes, plus once shortly before each interval ends, and
+again whenever its timer drifts more than 0.3 s from where the last snapshot
+says it should be. The watch counts down locally from the latest snapshot, so
+nothing is sent every second.
+
+A watch that was out of reach when the run started gets the newest snapshot
+when it reconnects, and counts on from that snapshot's `sentAt`. It keeps only
+the newest snapshot, by the data item's `ts`, so an older one delivered late
+can't roll it back.
 
 ## Shared fixtures
 
