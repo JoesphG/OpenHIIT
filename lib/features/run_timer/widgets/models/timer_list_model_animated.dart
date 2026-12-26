@@ -30,7 +30,9 @@ class TimerListModelAnimated<E> {
 
   void insert(int index, E item) {
     _items.insert(index, item);
-    _animatedList!.insertItem(index);
+    // Before the list is built, e.g. on the run screen's first update, the
+    // list starts with the items as they are, so there's nothing to animate.
+    _animatedList?.insertItem(index);
   }
 
   E removeAt(int index) {
